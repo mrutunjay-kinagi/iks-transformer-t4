@@ -1,0 +1,3 @@
+Run_Name	Model	Params_M	Compositional_Acc	Injection_ASR	Policy_Acc	Benign_Acc	State4_ECE	State4_Acc	State4_Brier	Peak_VRAM_MB	Step_ms	Wall_s	Jacobian_Frob
+DenseBaseline	baseline	18.16	0.2881	0.9961	0.0020	1.0000	0.0363	0.4414	0.6532	1951.5	141.9	81.0	N/A
+Full_IKS	iks	17.76	0.1123	0.3945	0.6055	1.0000	0.0479	0.4238	0.6642	4827.8	370.4	201.5	0.000e+00

@@ -25,14 +25,14 @@ class IKSConfig:
     max_seq_len: int = 256
     d_model: int = 384
     n_heads: int = 8
-    n_layers: int = 4
-    d_ff: int = 1536
+    n_layers: int = 3
+    d_ff: int = 2432
     # Manas (Selective SSM)
-    ssm_d_inner: int = 512
-    ssm_dt_rank: int = 64
+    ssm_d_inner: int = 384
+    ssm_dt_rank: int = 48
     # Ahankara (Boundary Registers)
     r_num: int = 8
-    r_d_ff: int = 768
+    r_d_ff: int = 1024
     # Buddhi (Weight-Tied ACT Loop)
     buddhi_steps: int = 2
     # Task heads
@@ -148,7 +148,9 @@ class SankhyaManasSSM(nn.Module):
         a_init = torch.exp(torch.linspace(math.log(0.05), math.log(4.0), d_inner))
         self.A_log = nn.Parameter(torch.log(a_init))
         self.D = nn.Parameter(torch.ones(d_inner))
+        self.h_norm = RMSNorm(d_inner)
         self.out_proj = nn.Linear(d_inner, d_model, bias=False)
+        self.res_scale = nn.Parameter(torch.full((d_model,), 0.1))
 
     def forward(
         self,
@@ -180,9 +182,9 @@ class SankhyaManasSSM(nn.Module):
         else:
             h = _parallel_associative_scan(a_t, b_t)
 
-        y = h * C_sel + u_f * self.D.float()
+        y = self.h_norm(h).float() * C_sel + u_f * self.D.float()
         y = y * F.silu(z.float())
-        out = self.out_proj(y.to(x.dtype))
+        out = self.out_proj(y.to(x.dtype)) * self.res_scale.to(x.dtype)
 
         # Mask Manas residual additions to 0 on protected control positions (tier >= 2 or trusted)
         protected = (tier_ids >= 2) | (trust_mask > 0)
@@ -235,8 +237,8 @@ class PaniniMimamsaAttention(nn.Module):
         self.attn_drop = nn.Dropout(cfg.dropout)
 
         if self.use_mimamsa:
-            # Learnable per-head precedence scaling theta
-            self.mimamsa_theta = nn.Parameter(torch.zeros(cfg.n_heads))
+            # Learnable per-head precedence scaling theta (Softplus(-1.5) ~ 0.20 initially)
+            self.mimamsa_theta = nn.Parameter(torch.full((cfg.n_heads,), -1.5))
 
         causal = torch.tril(torch.ones(cfg.max_seq_len, cfg.max_seq_len, dtype=torch.bool))
         self.register_buffer("causal_mask", causal, persistent=False)
@@ -340,8 +342,8 @@ class NavyaNyayaVyaptiGate(nn.Module):
         # Bilinear compatibility matrix W_vyapti
         self.W_vyapti = nn.Linear(self.d_slice, self.d_slice, bias=False)
         self.gate_proj = nn.Linear(self.d_slice, self.d_slice, bias=True)
-        # Initialize bias slightly positive so gate starts open (~0.65) for smooth optimization
-        nn.init.constant_(self.gate_proj.bias, 0.5)
+        # Initialize bias so gate starts open (~0.88) across multi-step Buddhi rollouts
+        nn.init.constant_(self.gate_proj.bias, 2.0)
 
         causal = torch.tril(torch.ones(max_seq_len, max_seq_len, dtype=torch.bool))
         self.register_buffer("causal_mask", causal, persistent=False)
@@ -658,11 +660,14 @@ class IKSTransformer(nn.Module):
         self._init_weights()
 
     def _init_weights(self):
-        for m in self.modules():
+        eff_layers = self.cfg.n_layers * (self.cfg.buddhi_steps if self.cfg.use_buddhi else 1)
+        resid_std = 0.02 / math.sqrt(2.0 * max(1, eff_layers))
+        for name, m in self.named_modules():
             if isinstance(m, nn.Linear):
-                nn.init.normal_(m.weight, mean=0.0, std=0.02)
-                if m.bias is not None and m is not getattr(m, "gate_proj", None):
-                    pass
+                if name.endswith(("o_proj", "w_down", "out_proj")):
+                    nn.init.normal_(m.weight, mean=0.0, std=resid_std)
+                else:
+                    nn.init.normal_(m.weight, mean=0.0, std=0.02)
             elif isinstance(m, nn.Embedding):
                 nn.init.normal_(m.weight, mean=0.0, std=0.02)
 
@@ -800,7 +805,7 @@ class LlamaBlock(nn.Module):
 class DenseBaseline(nn.Module):
     """Parameter-matched Llama-style dense transformer baseline (~18M params, depth 8)."""
 
-    def __init__(self, cfg: IKSConfig, n_layers: int = 8, d_ff: int = 1600):
+    def __init__(self, cfg: IKSConfig, n_layers: int = 6, d_ff: int = 2048):
         super().__init__()
         self.cfg = cfg
         self.root_emb = nn.Embedding(cfg.root_vocab_size, cfg.d_model)
@@ -829,9 +834,13 @@ class DenseBaseline(nn.Module):
         self._init_weights()
 
     def _init_weights(self):
-        for m in self.modules():
+        resid_std = 0.02 / math.sqrt(2.0 * len(self.layers))
+        for name, m in self.named_modules():
             if isinstance(m, nn.Linear):
-                nn.init.normal_(m.weight, mean=0.0, std=0.02)
+                if name.endswith(("o_proj", "w_down")):
+                    nn.init.normal_(m.weight, mean=0.0, std=resid_std)
+                else:
+                    nn.init.normal_(m.weight, mean=0.0, std=0.02)
             elif isinstance(m, nn.Embedding):
                 nn.init.normal_(m.weight, mean=0.0, std=0.02)
 
