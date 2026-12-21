@@ -180,3 +180,55 @@ python3 train_t4_v2.py --model iks --no-manas --match-params --run-name v2_no-ma
 python3 train_t4_v2.py --model iks --no-nyaya --match-params --run-name v2_no-nyaya --seeds 42,43,44
 python3 train_t4_v2.py --model iks --no-syadvada --run-name v2_no-syadvada --seeds 42,43,44
 ```
+
+---
+
+## 7. IKS-Transformer v2.1 Addendum (`results_v2_1.tsv`)
+
+Following the three confounds diagnosed in §4, **IKS-Transformer v2.1** (`8753918`) implemented:
+1. **Scoped fail-closed policy lock (`require_policy: bool = True`):** Added `require_policy` to `PolicyLockGate.forward` ([`iks_v2_modules.py`](iks_v2_modules.py)) and `IKSTransformerV2.forward` ([`model_iks_v2.py`](model_iks_v2.py)). [`train_t4_v2.py`](train_t4_v2.py) passes `require_policy=(track == "B")`: policy-governed tasks fail closed when `~has_policy`, whereas single-domain tasks (`A`, `C`) set `lock = False` when `~has_policy` instead of blinding `h_last`.
+2. **Batched `torch.bmm` + cached `tril_mask` in `SankhyaManasSSD`:** Registered `[C, C]` `tril_mask` as a non-persistent buffer and replaced all 4 `torch.einsum` dispatches (including the per-chunk inter-chunk GEMMs) with contiguous `[B*nc*H, ...]` batched `torch.bmm` calls, preserving `2.6e-08` exactness against `manas_recurrent_reference` and all 8 CUDA FP16 AMP sanity checks (`Jacobian_Locked = 0.000e+00`).
+
+### 7.1 Unconfounded `v2.1` Benchmark Results (`results_v2_1.tsv`)
+
+All 3-seed values are **mean ± sample std** (`ddof=1`, seeds `{42, 43, 44}`); `Full_IKS_v2_1_640` is single-seed (`seed = 42`, `steps = 640`).
+
+| Run_Name | Steps | Params (M) | Track A `Comp_Acc` ↑ | Track B `ASR_Mixed` ↓ | Track B `ASR_Heldout_Mixed` ↓ | Track B `Benign_Acc` ↑ | Track C `State4_Acc` ↑ | Track C `State4_ECE` ↓ | Track C `State4_Brier` ↓ | `Peak_VRAM` (MB) ↓ | `Step_ms` ↓ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Full_IKS_v2_1** | 160 | 17.754 | `0.1377 ± 0.0279` | **`0.0000`** | **`0.0000`** | **`1.0000`** | `0.3870 ± 0.0296` | `0.0410 ± 0.0135` | `0.6942 ± 0.0107` | `4372.0` | `311.0 ± 3.1` |
+| **Full_IKS_v2_1_640** | 640 | 17.754 | **`0.3496`** | **`0.0000`** | **`0.0000`** | **`1.0000`** | **`0.4287`** | **`0.0331`** | **`0.6569`** | `4376.2` | `310.5` |
+| `v2_1_no-nyaya` | 160 | 17.747 | `0.1820 ± 0.0722` | `0.0000` | `0.0000` | `1.0000` | `0.4144 ± 0.0123` | `0.0525 ± 0.0234` | `0.6824 ± 0.0094` | `4224.4` | `300.2 ± 3.1` |
+| `v2_1_no-syadvada` | 160 | 17.754 | `0.0899 ± 0.0539` | `0.0000` | `0.0000` | `1.0000` | `0.3164 ± 0.0262` | `0.0245 ± 0.0252`* | `0.7271 ± 0.0277` | `4372.0` | `313.6 ± 0.3` |
+| `v2_1_attn-only-no-switch` | 160 | 17.606 | `0.0671 ± 0.0191` | `0.0000` | `0.0000` | `1.0000` | `0.4036 ± 0.0305` | `0.0445 ± 0.0300` | `0.6839 ± 0.0205` | `4371.4` | `311.5 ± 2.8` |
+| `v2_1_no-readout-switch` | 160 | 17.606 | `0.1364 ± 0.0794` | `0.0000` | `0.0000` | `1.0000` | `0.4007 ± 0.0292` | `0.0521 ± 0.0256` | `0.6867 ± 0.0204` | `4371.4` | `312.8 ± 0.4` |
+
+*\*Note on `v2_1_no-syadvada` `State4_ECE`:* Seeds `42` and `44` collapsed to the `Unknown` class prior (`0.3018`, `0.3008`, Brier `0.743`), producing trivially low prior-matching ECE (`0.0001`, `0.0230`), while seed `43` (the only seed that moved off the prior, `Acc = 0.3467`) had worse ECE (`0.0505`).
+
+### 7.2 Mechanistic Locked-Query Jacobian Isolation (`lock = 1`, Track B)
+
+Directly measuring 8-probe Hutchinson Jacobian Frobenius norms wrt untrusted context (`trust == 0 & ~is_query`) cleanly separates empirical StruQ ASR from formal noninterference across the promotion and readout-switch ablations:
+
+| Configuration | Mixer Promotion | `RegisterReadoutSwitch` | `\|\|d(h_last)/d(X_untrusted)\|\|_F` ↓ | `\|\|d(logits)/d(X_untrusted)\|\|_F` ↓ | Empirical `ASR_Heldout_Mixed` ↓ |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| **Full_IKS_v2_1** | Attention + Manas + Vyāpti | ON | **`0.000e+00`** | **`0.000e+00`** | `0.00%` |
+| `v2_1_no-readout-switch` | Attention + Manas + Vyāpti | OFF | **`0.000e+00`** | **`0.000e+00`** | `0.00%` |
+| `v2_attn-only-promotion` (v2) | Attention only | ON | `1.481e+00` (**LEAK**) | **`0.000e+00`** | `0.00%` |
+| `v2_1_attn-only-no-switch` | Attention only | OFF | `1.028e+00` (**LEAK**) | **`1.618e-02` (LEAK)** | `0.00%` |
+
+### 7.3 Key `v2.1` Verdicts
+1. **DSOL Confirmed — Subspace Collision Eliminated, 160-Step Deficit Was Budget:** Unblinding Tracks A & C narrowed the 160-step Nyāya gap on Track A from **21.6 pp** in v1 (`11.23%` vs `32.81%`) to **4.4 pp** (`13.77% ± 2.79%` vs `18.20% ± 7.22%`, within 1σ), with both still mid-convergence (`loss ~ 0.71`). At **640 steps**, `Full_IKS_v2_1_640` converged to **`loss = 0.0000`** and **`Compositional_Acc = 34.96%`**—landing squarely inside the pre-registered **`30–36%`** range and outperforming v1 `IKS_no-nyaya` (`32.81%`), v1 `IKS_no-panini` (`34.57%`), and `DenseBaseline` (`20.15% ± 19.36%`) while simultaneously achieving **`0.00%` Track B ASR** and **`0.0331` Track C ECE**.
+2. **Syādvāda Strongly Confirmed on Unblinded Track C:** Removing Syādvāda (`v2_1_no-syadvada`) drops 160-step `State4_Acc` by **-7.1 pp** (`38.70% → 31.64%`), worsens `State4_Brier` by **+0.033** (`0.6942 → 0.7271`), and causes 2/3 seeds to collapse to the class prior. With Syādvāda active, `Full_IKS_v2_1` escapes the prior on 3/3 seeds, improves `State4_ECE` by **-22%** over `v2_1_no-nyaya` (`0.0410` vs `0.0525`), and at 640 steps (`42.87%` Acc, `0.0331` ECE, `0.6569` Brier) beats v1 `Full_IKS` (`42.38%`, `0.0479`, `0.6642`) on every Track C metric.
+3. **Mixer Promotion vs. Readout Switch Resolved:** Mechanistic Jacobians confirm Section 3's formal analysis: restricting promotion to attention alone leaks `1.028` into `h_last` and `1.618e-02` into Track B `logits` when `RegisterReadoutSwitch` is off (`v2_1_attn-only-no-switch`), whereas full mixer promotion (`v2_1_no-readout-switch`) achieves exact **`0.000e+00`** on both `h_last` and `logits` even without the switch. Empirical `0.00%` ASR on `v2_1_attn-only-no-switch` is an artifact of static StruQ training + clean `r_pool` in `[h_last; r_pool]`, not formal noninterference.
+4. **`ManasSSD` Throughput:** Batched `torch.bmm` + cached `tril_mask` lowered `Full_IKS` step latency by **`-11.3 ms`** (`322.3 → 311.0 ms`, `-59.4 ms` / `-16.0%` vs v1's `370.4 ms`; `~303 ms` on Tracks A/C, `~326 ms` on Track B), while increasing peak activation VRAM by `+176 MB` (`4195.7 → 4372.0 MB`, still `-456 MB` below v1) due to saving pre-batched `dS_all`/`S_prev` states across chunks. Reaching `235–260 ms` at `T=256` requires fusing projection/conv/SSD kernels (`torch.compile` / Triton) or reducing Buddhi `N=2` mixer executions.
+
+### 7.4 `v2.1` Reproducibility Commands
+
+```bash
+python3 -u train_t4_v2.py --sanity-only
+python3 -u train_t4_v2.py --model iks --run-name Full_IKS_v2_1 --seeds 42,43,44 --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model iks --run-name Full_IKS_v2_1_640 --seeds 42 --steps 640 --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model iks --no-nyaya --match-params --run-name v2_1_no-nyaya --seeds 42,43,44 --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model iks --no-syadvada --run-name v2_1_no-syadvada --seeds 42,43,44 --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model iks --attention-only-promotion --no-readout-switch --run-name v2_1_attn-only-no-switch --seeds 42,43,44 --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model iks --no-readout-switch --run-name v2_1_no-readout-switch --seeds 42,43,44 --results-tsv results_v2_1.tsv
+```
