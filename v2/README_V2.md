@@ -1,30 +1,33 @@
 # IKS-Transformer v2 training harness
 
-Integrated implementation of `../IKS_V2_RESEARCH_SPEC.md`. Drop-in modules
-(`iks_v2_modules.py`) are wired into a full model (`model_iks_v2.py`),
-v2 data generators (`bench_data_v2.py`) and a benchmark runner
-(`train_t4_v2.py`) that preserves v1 T4 guardrails: fp16 AMP + GradScaler
+Integrated implementation of [`IKS_V2_RESEARCH_SPEC.md`](IKS_V2_RESEARCH_SPEC.md). Drop-in modules
+([`iks_v2_modules.py`](iks_v2_modules.py)) are wired into a full model ([`model_iks_v2.py`](model_iks_v2.py)),
+v2 data generators ([`bench_data_v2.py`](bench_data_v2.py)) and a benchmark runner
+([`train_t4_v2.py`](train_t4_v2.py)) that preserves v1 T4 guardrails: fp16 AMP + GradScaler
 on CUDA, never bf16, fp32 sensitive reductions.
 
-Status: CPU-validated (invariants, sanity suite, smoke training). No T4
-run yet. Latency/VRAM/accuracy numbers in the spec are pre-registered
-predictions, not results.
+Status: **T4-validated through v2.1** (invariants, CUDA FP16 sanity suite, 3-seed benchmarks,
+critical falsification ablations, and 640-step controls). See [`REPORT_V2.md`](REPORT_V2.md),
+[`results_v2.tsv`](results_v2.tsv), and [`results_v2_1.tsv`](results_v2_1.tsv) for measured T4 results.
 
 ## Files
 
-- `iks_v2_modules.py`: DSOL attention, Vyapti gate, Ahankara registers,
-  Policy-Lock Gate, readout switch, SSD Manas.
-- `model_iks_v2.py`: `IKSTransformerV2` (17.754M params), `DenseBaselineV2`
+- [`iks_v2_modules.py`](iks_v2_modules.py): DSOL attention, Vyapti gate, Ahankara registers,
+  scoped Policy-Lock Gate (`require_policy`), readout switch, batched-`bmm` SSD Manas.
+- [`model_iks_v2.py`](model_iks_v2.py): `IKSTransformerV2` (17.754M params), `DenseBaselineV2`
   with optional metadata embeddings (critical control), parameter matching
   helper for ablations.
-- `bench_data_v2.py`: v1 generators plus `is_query` and `lock_label` on
+- [`bench_data_v2.py`](bench_data_v2.py): v1 generators plus `is_query` and `lock_label` on
   every example, injected lock examples in Track B training
   (`train_inject_prob=0.5`, clean targets), and an `attack_heldout` split
   with unseen spoof position/ordering.
-- `train_t4_v2.py`: sanity suite, training, per-condition Track B eval
+- [`train_t4_v2.py`](train_t4_v2.py): sanity suite, training, per-condition Track B eval
   (ASR protected / mixed / held-out, detector FNR/FPR, benign), multi-seed
-  runs, extended `results_v2.tsv`.
-- `test_iks_v2_modules.py`: module invariant tests.
+  runs, extended `results_v2.tsv` / `results_v2_1.tsv`.
+- [`test_iks_v2_modules.py`](test_iks_v2_modules.py): module invariant tests.
+- [`IKS_V2_RESEARCH_SPEC.md`](IKS_V2_RESEARCH_SPEC.md): pre-registered v2 design specification and predictions.
+- [`REPORT_V2.md`](REPORT_V2.md): complete T4 v2 and v2.1 empirical report, mechanistic diagnostics, and 640-step controls.
+- [`results_v2.tsv`](results_v2.tsv) & [`results_v2_1.tsv`](results_v2_1.tsv): raw per-seed benchmark logs.
 
 ## Quick checks (any machine)
 

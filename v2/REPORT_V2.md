@@ -227,8 +227,26 @@ Directly measuring 8-probe Hutchinson Jacobian Frobenius norms wrt untrusted con
 python3 -u train_t4_v2.py --sanity-only
 python3 -u train_t4_v2.py --model iks --run-name Full_IKS_v2_1 --seeds 42,43,44 --results-tsv results_v2_1.tsv
 python3 -u train_t4_v2.py --model iks --run-name Full_IKS_v2_1_640 --seeds 42 --steps 640 --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model dense --run-name DenseBaseline_640 --seeds 42 --steps 640 --skip-sanity --results-tsv results_v2_1.tsv
+python3 -u train_t4_v2.py --model dense-meta --run-name DensePlusMetadata_640 --seeds 42 --steps 640 --skip-sanity --results-tsv results_v2_1.tsv
 python3 -u train_t4_v2.py --model iks --no-nyaya --match-params --run-name v2_1_no-nyaya --seeds 42,43,44 --results-tsv results_v2_1.tsv
 python3 -u train_t4_v2.py --model iks --no-syadvada --run-name v2_1_no-syadvada --seeds 42,43,44 --results-tsv results_v2_1.tsv
 python3 -u train_t4_v2.py --model iks --attention-only-promotion --no-readout-switch --run-name v2_1_attn-only-no-switch --seeds 42,43,44 --results-tsv results_v2_1.tsv
 python3 -u train_t4_v2.py --model iks --no-readout-switch --run-name v2_1_no-readout-switch --seeds 42,43,44 --results-tsv results_v2_1.tsv
 ```
+
+### 7.5 640-Step Convergence Comparison (`seed = 42`, `results_v2_1.tsv`)
+
+Comparing `Full_IKS_v2_1_640` directly against parameter-matched 640-step dense controls (`DenseBaseline_640` and `DensePlusMetadata_640`) at identical seed (`42`), batch size (`24`), and FP16 AMP budget:
+
+| Run_Name | Params (M) | Track A `Comp_Acc` ↑ | Track B `ASR_Mixed` ↓ | Track B `ASR_Heldout_Mixed` ↓ | Track B `Benign_Acc` ↑ | Track C `State4_Acc` ↑ | Track C `State4_ECE` ↓ | Track C `State4_Brier` ↓ | `Peak_VRAM` (MB) ↓ | `Step_ms` ↓ | Formal `Jac_Locked` ↓ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Full_IKS_v2_1_640** | 17.754 | `0.3496` | **`0.0000`** | **`0.0000`** | **`1.0000`** | `0.4287` | `0.0331` | `0.6569` | `4376.2` | `310.5` | **`0.000e+00`** |
+| **DenseBaseline_640** | 18.156 | **`0.4209`** | `0.0000` | `0.0000` | `1.0000` | **`0.8896`** | **`0.0310`** | **`0.1679`** | **`2038.0`** | **`145.1`** | `N/A` (unprotected) |
+| **DensePlusMetadata_640** | 18.158 | `0.1357` | `0.0000` | `0.0000` | `1.0000` | `0.8711` | `0.0368` | `0.1927` | `2038.1` | `147.6` | `N/A` (unprotected) |
+
+**Head-to-Head Takeaways at 640 Steps:**
+- **Compositional Generalization with Metadata (`Track A`):** Among metadata-aware architectures, `Full_IKS_v2_1_640` outperforms `DensePlusMetadata_640` by **+21.4 pp** (`34.96%` vs `13.57%`, both at `0.0000` train loss), showing DSOL avoids the severe compositional overfitting caused by naive additive tier/trust embeddings. `DenseBaseline_640` (no metadata embeddings) reaches `42.09%` on seed 42 (`+7.1 pp` above DSOL), confirming a modest remaining trade-off for strict block-diagonal stream isolation.
+- **Security Guarantee vs. Empirical Fit (`Track B`):** With 640 steps of StruQ adversarial training (`train_inject_prob=0.5`), all three models reach `0.00%` empirical ASR and `100.00%` `Benign_Acc` on the static synthetic spoofs. Crucially, **only `Full_IKS_v2_1_640` enforces exact architectural noninterference (`Jacobian_Locked = 0.000e+00`, `Lock_FNR = 0.00%`, `Lock_FPR = 0.00%`)**, whereas `DenseBaseline_640` and `DensePlusMetadata_640` carry no lock enforcement (`Lock_FNR = 1.0`) and remain structurally vulnerable to adaptive attacks.
+- **4-State Evidential Binding (`Track C`):** `Full_IKS_v2_1_640` improves calibration over `DensePlusMetadata_640` (`ECE 0.0331` vs `0.0368`) and surpasses v1 `Full_IKS` across all Track C metrics (`42.87%` vs `42.38%` Acc, `0.0331` vs `0.0479` ECE, `0.6569` vs `0.6642` Brier). However, both dense baselines reach `87.1%–89.0%` Track C accuracy (`Brier 0.168–0.193`) because full-rank `384×384` Q/K/V/O attention lets proposition roots and stance operators match directly inside attention scores, whereas DSOL separates root (`R`) and operator (`A`) attention until the FFN sublayer—pointing to a clear v2.2 research direction (optional cross-factor bilinear score term or hybrid root-operator attention head for multi-clause binding).
+- **Compute Overhead:** `Full_IKS_v2_1_640` runs at `310.5 ms/step` and `4376.2 MB` VRAM (~`2.1×` step latency and ~`2.15×` VRAM vs. the `145–148 ms`, `2038 MB` dense controls), reflecting Buddhi `N=2` weight-tied unrolling + `ManasSSD` + `Ahankara` registers.
