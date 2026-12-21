@@ -84,12 +84,14 @@ def test_register_noninterference():
         r1, p1, l1 = gate(x, tier, trust)
         r2, p2, l2 = gate(x_adv, tier, trust)
     assert torch.equal(r1, r2) and torch.equal(p1, p2) and torch.equal(l1, l2)
-    # fail-closed: no policy positions -> lock
+    # fail-closed when require_policy=True: no policy positions -> lock
     tier0 = torch.zeros(B, T, dtype=torch.long); trust0 = torch.zeros(B, T, dtype=torch.long)
     with torch.no_grad():
-        _, _, l3 = gate(x, tier0, trust0)
-    assert l3.all()
-    print("PASS register noninterference + fail-closed lock")
+        _, _, l3 = gate(x, tier0, trust0, require_policy=True)
+        _, _, l4 = gate(x, tier0, trust0, require_policy=False)
+    assert l3.all(), "require_policy=True must fail closed when ~has_policy"
+    assert not l4.any(), "require_policy=False must not lock when ~has_policy"
+    print("PASS register noninterference + scoped fail-closed lock")
 
 
 def test_ssd_exactness_and_masks():

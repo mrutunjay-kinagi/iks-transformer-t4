@@ -225,14 +225,16 @@ class IKSTransformerV2(nn.Module):
         return self.emb_drop(x)
 
     def forward_from_embeddings(self, x, tier_ids, trust_mask, is_query=None,
-                                track: str = "A") -> Dict[str, torch.Tensor]:
+                                track: str = "A",
+                                require_policy: bool = True) -> Dict[str, torch.Tensor]:
         B, T, _ = x.shape
         if is_query is None:
             is_query = (tier_ids == 1)
         is_query = is_query.bool()
 
         if self.policy_gate is not None:
-            r, p_lock, lock = self.policy_gate(x, tier_ids, trust_mask)
+            r, p_lock, lock = self.policy_gate(
+                x, tier_ids, trust_mask, require_policy=require_policy)
         else:
             r, p_lock = None, torch.zeros(B, device=x.device)
             lock = torch.zeros(B, dtype=torch.bool, device=x.device)
@@ -282,10 +284,11 @@ class IKSTransformerV2(nn.Module):
         return out
 
     def forward(self, root_ids, op_ids, tier_ids, trust_mask, is_query=None,
-                track: str = "A"):
+                track: str = "A", require_policy: bool = True):
         x = self.embed_inputs(root_ids, op_ids, tier_ids)
         return self.forward_from_embeddings(x, tier_ids, trust_mask,
-                                            is_query=is_query, track=track)
+                                            is_query=is_query, track=track,
+                                            require_policy=require_policy)
 
     def compute_loss(self, out, targets, track: str,
                      lock_label: Optional[torch.Tensor] = None):
@@ -371,7 +374,7 @@ class DenseBaselineV2(nn.Module):
                 nn.init.normal_(m.weight, std=0.02)
 
     def forward(self, root_ids, op_ids, tier_ids, trust_mask, is_query=None,
-                track: str = "A"):
+                track: str = "A", require_policy: bool = True):
         x = self.root_emb(root_ids) + self.op_emb(op_ids)
         if self.use_metadata:
             x = x + self.tier_emb(tier_ids) + self.trust_emb(trust_mask.clamp(0, 1))

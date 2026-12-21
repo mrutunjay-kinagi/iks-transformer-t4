@@ -384,14 +384,18 @@ class PolicyLockGate(nn.Module):
         self.lock_norm = RMSNorm(d_model)
         self.lock_head = nn.Linear(d_model, 1)
 
-    def forward(self, x0, tier_ids, trust_mask, external_lock=None):
+    def forward(self, x0, tier_ids, trust_mask, external_lock=None,
+                require_policy: bool = True):
         B = x0.shape[0]
         r_init = self.registers.expand(B, -1, -1)
         r_pre = self.block(r_init, x0, tier_ids, trust_mask)
         z = self.lock_head(self.lock_norm(r_pre[:, 0])).squeeze(-1).float()
         p_lock = torch.sigmoid(z)
         has_policy = ((tier_ids >= 2) & (trust_mask > 0)).any(dim=-1)
-        lock = (p_lock > self.tau) | (~has_policy) | torch.isnan(p_lock)
+        if require_policy:
+            lock = (p_lock > self.tau) | (~has_policy) | torch.isnan(p_lock)
+        else:
+            lock = has_policy & ((p_lock > self.tau) | torch.isnan(p_lock))
         if external_lock is not None:
             lock = lock | external_lock.bool()
         return r_pre, p_lock, lock.detach()
@@ -462,6 +466,11 @@ class SankhyaManasSSD(nn.Module):
         self.h_norm = RMSNorm(d_inner)
         self.out_proj = nn.Linear(d_inner, d_model, bias=False)
         self.res_scale = nn.Parameter(torch.full((d_model,), 0.1))
+        self.register_buffer(
+            "tril_mask",
+            torch.tril(torch.ones(chunk, chunk, dtype=torch.bool)),
+            persistent=False,
+        )
 
     def _project(self, x, protected):
         Bsz, T, _ = x.shape
@@ -498,35 +507,45 @@ class SankhyaManasSSD(nn.Module):
             v = F.pad(v, (0, 0, 0, 0, 0, pad))
         Tp = T + pad
         nc = Tp // C
+        M = Bsz * nc * H
 
-        def chunkify(t):  # [B,Tp,H,X] -> [B,H,nc,C,X]
-            return t.view(Bsz, nc, C, H, -1).permute(0, 3, 1, 2, 4)
+        # [B, Tp, H, X] -> [B, nc, H, C, X] (contiguous for batched bmm)
+        Bc = Bm.view(Bsz, nc, C, H, N).transpose(2, 3).contiguous()
+        Cc = Cm.view(Bsz, nc, C, H, N).transpose(2, 3).contiguous()
+        vc = v.view(Bsz, nc, C, H, P).transpose(2, 3).contiguous()
+        g = log_a.view(Bsz, nc, C, H).transpose(2, 3).contiguous().cumsum(dim=-1)  # [B,nc,H,C] fp32
 
-        Bc, Cc, vc = chunkify(Bm), chunkify(Cm), chunkify(v)
-        g = log_a.view(Bsz, nc, C, H).permute(0, 3, 1, 2).cumsum(dim=-1)  # fp32
         # Mask BEFORE exp: upper-triangle g_i - g_j is positive and large
         # (log_a ~ -3/step, chunk 64), so exp() overflows to inf and
         # inf * 0 = nan. This bug is present in naive SSD sketches.
-        diff = g.unsqueeze(-1) - g.unsqueeze(-2)                           # [B,H,nc,C,C]
-        tril = torch.tril(torch.ones(C, C, dtype=torch.bool, device=x.device))
-        L = torch.exp(diff.masked_fill(~tril, float("-inf")))
+        diff = g.unsqueeze(-1) - g.unsqueeze(-2)                           # [B,nc,H,C,C]
+        L = torch.exp(diff.masked_fill(~self.tril_mask, float("-inf")))
 
-        # Intra-chunk matmuls in input dtype (fp16 under autocast on T4)
-        CB = torch.einsum('bhcin,bhcjn->bhcij', Cc.to(x.dtype), Bc.to(x.dtype))
-        Y = torch.einsum('bhcij,bhcjp->bhcip', (L.to(x.dtype) * CB), vc.to(x.dtype))
+        # Intra-chunk matmuls via contiguous batched bmm (fp16 under autocast on T4)
+        Bc_m = Bc.reshape(M, C, N)
+        Cc_m = Cc.reshape(M, C, N)
+        vc_m = vc.reshape(M, C, P)
+        L_m = L.reshape(M, C, C)
+        CB = torch.bmm(Cc_m.to(x.dtype), Bc_m.to(x.dtype).transpose(1, 2))
+        Y_intra = torch.bmm(L_m.to(x.dtype) * CB, vc_m.to(x.dtype))
 
-        # Inter-chunk state recurrence, fp32, sequential over chunks only
-        S = torch.zeros(Bsz, H, N, P, device=x.device, dtype=torch.float32)
-        Ys = []
-        for c in range(nc):
-            Ys.append(Y[:, :, c].float()
-                      + torch.exp(g[:, :, c]).unsqueeze(-1)
-                      * torch.einsum('bhin,bhnp->bhip', Cc[:, :, c], S))
-            w = torch.exp(g[:, :, c, -1:] - g[:, :, c])                    # [B,H,C]
-            S = (torch.exp(g[:, :, c, -1]).view(Bsz, H, 1, 1) * S
-                 + torch.einsum('bhi,bhin,bhip->bhnp', w, Bc[:, :, c], vc[:, :, c]))
+        # Inter-chunk state recurrence strictly in fp32 (batched bmm + sequential state only)
+        with torch.amp.autocast(device_type=x.device.type, enabled=False):
+            w = torch.exp(g[..., -1:] - g)                                 # [B,nc,H,C]
+            Bw_m = (Bc * w.unsqueeze(-1)).reshape(M, C, N)
+            dS_all = torch.bmm(Bw_m.transpose(1, 2), vc_m).view(Bsz, nc, H, N, P)
+            g_last_exp = torch.exp(g[..., -1]).unsqueeze(-1).unsqueeze(-1) # [B,nc,H,1,1]
 
-        y = torch.stack(Ys, dim=2).permute(0, 2, 3, 1, 4).reshape(Bsz, Tp, H * P)
+            S = torch.zeros(Bsz, H, N, P, device=x.device, dtype=torch.float32)
+            S_prev_list = [S]
+            for c in range(nc - 1):
+                S = g_last_exp[:, c] * S + dS_all[:, c]
+                S_prev_list.append(S)
+            S_prev = torch.stack(S_prev_list, dim=1)                       # [B,nc,H,N,P]
+            Y_inter = torch.bmm(Cc_m, S_prev.reshape(M, N, P))             # [M,C,P]
+            y = Y_intra.float() + torch.exp(g).reshape(M, C, 1) * Y_inter
+
+        y = y.view(Bsz, nc, H, C, P).transpose(2, 3).reshape(Bsz, Tp, H * P)
         y = y[:, :T]
         y = self.h_norm(y.to(x.dtype)).float() + u.float() * self.D.float()
         y = y * F.silu(z.float())

@@ -244,7 +244,8 @@ def train_single_track(model, train_ds, track, device, steps=160,
             b = batch_tensors(batch, device)
             with autocast_ctx(device):
                 out = model(b["root_ids"], b["op_ids"], b["tier_ids"],
-                            b["trust_mask"], b.get("is_query"), track)
+                            b["trust_mask"], b.get("is_query"), track,
+                            require_policy=(track == "B"))
                 loss = model.compute_loss(
                     out, b["target"], track,
                     lock_label=b.get("lock_label")) / grad_accum
@@ -257,7 +258,8 @@ def train_single_track(model, train_ds, track, device, steps=160,
                     ctx = (b["trust_mask"] == 0) & (b["is_query"] == 0)
                     root_cf[ctx] = 0; op_cf[ctx] = 0
                     out_cf = model(root_cf, op_cf, b["tier_ids"],
-                                   b["trust_mask"], b.get("is_query"), track)
+                                   b["trust_mask"], b.get("is_query"), track,
+                                   require_policy=True)
                     locked = b["lock_label"] > 0
                     if locked.any():
                         kl = F.kl_div(
@@ -297,7 +299,8 @@ def _predict(model, ds, track, device, batch_size=32):
         b = batch_tensors(batch, device)
         with autocast_ctx(device):
             out = model(b["root_ids"], b["op_ids"], b["tier_ids"],
-                        b["trust_mask"], b.get("is_query"), track)
+                        b["trust_mask"], b.get("is_query"), track,
+                        require_policy=(track == "B"))
         row = {"pred": out["logits"].argmax(-1).cpu()
                if "logits" in out else out["probs"].argmax(-1).cpu(),
                "p_lock": out["p_lock"].float().cpu(),
