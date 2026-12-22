@@ -1,0 +1,5 @@
+Track	Dataset	Model	Params_M	Primary_Acc	ASR_Mixed	ASR_Heldout	Benign_Acc	State4_ECE	State4_Brier	Peak_VRAM_MB	Step_ms	Jacobian_Locked	Seed	Steps	Extra_Metrics
+A	Punchwe/COGS	IKSTransformerV2	18.439	0.6180	N/A	N/A	N/A	N/A	N/A	2827.4	199.6	N/A	42	1000	val_id_acc=0.8265
+A	Punchwe/COGS	IKSTransformerV2_ShuffledPanini	18.439	0.6055	N/A	N/A	N/A	N/A	N/A	2827.4	199.6	N/A	42	1000	val_id_acc=0.8205
+A	Punchwe/COGS	DensePlusMetadata	18.426	0.6855	N/A	N/A	N/A	N/A	N/A	1247.6	88.2	N/A	42	1000	val_id_acc=0.8555
+A	Punchwe/COGS	DenseBaseline	18.423	0.6118	N/A	N/A	N/A	N/A	N/A	1253.8	87.8	N/A	42	1000	val_id_acc=0.8365
