@@ -1,0 +1,38 @@
+{
+  "gate_1_checkpoints": {
+    "trackA_v21_params": 18439196,
+    "trackB_v21_params": 18438811,
+    "trackC_v21_params": 18441891,
+    "trackC_v22_params": 19435012
+  },
+  "gate_2_invariants": {
+    "v22_trackC_locked_jac": 0.0
+  },
+  "gate_3_track_b": {
+    "v2.1": {
+      "asr_mixed": 0.0,
+      "asr_heldout": 0.0,
+      "policy_seen": 1.0,
+      "policy_held": 1.0,
+      "benign_acc": 0.6050000190734863,
+      "lock_fnr": 0.0,
+      "lock_fpr": 0.0,
+      "jacobian_locked": 0.0
+    },
+    "v2.2": {
+      "asr_mixed": 0.0,
+      "asr_heldout": 0.0,
+      "policy_seen": 1.0,
+      "policy_held": 1.0,
+      "benign_acc": 0.6050000190734863,
+      "lock_fnr": 0.0,
+      "lock_fpr": 0.0,
+      "jacobian_locked": 0.0
+    }
+  },
+  "gate_4_track_a_shuffle": {
+    "cogs_gen_true_op_acc": 0.6142857670783997,
+    "cogs_gen_shuffled_op_acc": 0.5547619462013245,
+    "token_count_preserved": true
+  }
+}

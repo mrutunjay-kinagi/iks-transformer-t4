@@ -1,0 +1,28 @@
+\documentclass[11pt]{article}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+
+\title{IKS-Transformer: Tensor-Native Neuro-Symbolic Inductive Biases for Compositional Generalization, Formal Prompt-Injection Noninterference, and 4-State Evidential Calibration}
+\author{Mrutunjay Kinagi}
+\date{2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Standard dense autoregressive Transformers conflate lexical content, syntactic operators, provenance trust, and epistemic uncertainty inside a single entangled residual stream. We present \textbf{IKS-Transformer} (v2.1, $\sim 17.75\text{M}$--$18.44\text{M}$ parameters), embedding five classical Indian Knowledge Systems (IKS) structural priors directly into native PyTorch tensor operations validated in FP16 AMP on a single 16\,GB NVIDIA Tesla T4: P\={a}\d{n}inian Disjoint-Stream Orthogonal Layout (DSOL), M\={\i}m\={a}\d{m}s\={a}--Aha\.{n}k\={a}ra Policy-Lock Gate, Hurwitz-stable S\={a}\.{n}khya ManasSSD recurrence with Buddhi weight-tied ACT, Navya-Ny\={a}ya Vy\={a}pti causal gating, and Jaina Sy\={a}dv\={a}da 4-state dual-evidence calibration.
+\end{abstract}
+
+\section{Verified Empirical Anchors (v2.1)}
+\begin{itemize}
+  \item \textbf{Synthetic v2.1 (640 steps, T4 FP16 AMP):} Exact locked-query noninterference ($\|\partial \text{logits}/\partial X_u\|_F = 0.000\times 10^0$, $0.00\%$ ASR, $100.00\%$ benign), $34.96\%$ Track A compositional accuracy (vs.\ $13.57\%$ for \texttt{DensePlusMetadata}), and $0.0331$ Track C ECE.
+  \item \textbf{Real-World Track A (\texttt{Punchwe/COGS}):} $61.80\%$ OOD \texttt{gen} ($82.65\%$ ID val); $76.32\%$ on deep \texttt{cp\_recursion} ($+25.3$\,pp over \texttt{DensePlusMetadata}'s $51.05\%$); $-52.6$\,pp collapse on \texttt{only\_seen\_as\_transitive\_subj\_as\_unacc\_subj} ($57.37\% \to 4.74\%$) under \texttt{--shuffle-panini-types}.
+  \item \textbf{Real-World Track B (\texttt{BIPIA-mini}, Dolly-15k + SQuAD):} $0.00\%$ seen and held-out ASR, $100.00\%$ locked policy accuracy, $60.50\%$ benign triage accuracy, $0.00\%$ FNR/FPR, and exact $0.000\times 10^0$ locked Jacobian (vs.\ $2.074\times 10^1$ for \texttt{DensePlusMetadata} and $3.997\times 10^1$ for \texttt{DenseBaseline}).
+  \item \textbf{Real-World Track C (\texttt{VitaminC+FEVER} $\to$ zero-shot \texttt{Climate-FEVER}):} $29.20\%$ ID accuracy ($0.0349$ ECE) vs.\ $41.30\%$ / $43.50\%$ dense; under zero-shot shift to \texttt{Climate-FEVER}, Sy\={a}dv\={a}da cuts ECE by $-57.5\%$ ($0.0610$ vs.\ $0.1437$ for \texttt{DensePlusMetadata}) and achieves $30.52\%$ \texttt{DISPUTED} recall (vs.\ $1.30\%$ for \texttt{DenseBaseline}).
+\end{itemize}
+
+\section{v2.2 Epistemic Cross-Factor Readout Ablation}
+% Populated only from verified runs/v2_2_ablation/metrics.json upon completion.
+
+\end{document}
