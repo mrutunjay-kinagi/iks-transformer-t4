@@ -162,21 +162,25 @@ python3 -u train_t4_v2.py --model iks --attention-only-promotion --no-readout-sw
 python3 -u train_t4_v2.py --model iks --no-readout-switch --run-name v2_1_no-readout-switch --seeds 42,43,44 --results-tsv results_v2_1.tsv
 ```
 
-### Run Real-World HuggingFace Benchmarks & Live Demo (`v2/train_real_t4.py`, `v2/predict_demo.py`)
+### Run Real-World HuggingFace Benchmarks, v2.1 Parity & v2.2 Ablation (`scripts/train_real_t4.py`, `src/iks_v2/predict_demo.py`)
 ```bash
-cd v2
+# 1. Pre-training gates (v2.1 checkpoint parity, Track B 0.000e+00 Jacobian/ASR, Track A Panini shuffle)
+python3 -u scripts/verify_v22_gates.py
 
-# 1. Fast 10-step CUDA/CPU end-to-end smoke test across Tracks A, B, and C
-python3 -u train_real_t4.py --track all --model iks --smoke-test
+# 2. v2.1 parity runs (default: use_v22_cross_factor=False; legacy `v2/train_real_t4.py` shims also work)
+python3 -u scripts/train_real_t4.py --track all --model iks --smoke-test
+python3 -u scripts/train_real_t4.py --track A --model iks --steps 1000 --batch-size 32 --save-checkpoint
+python3 -u scripts/train_real_t4.py --track A --model iks --shuffle-panini-types --steps 1000 --batch-size 32
+python3 -u scripts/train_real_t4.py --track B --model iks --steps 1600 --batch-size 24 --save-checkpoint
+python3 -u scripts/train_real_t4.py --track C --model iks --steps 900 --batch-size 24 --save-checkpoint
 
-# 2. Train & save real-world checkpoints (COGS, BIPIA-mini, VitaminC+FEVER->Climate-FEVER)
-python3 -u train_real_t4.py --track A --model iks --steps 1000 --batch-size 32 --save-checkpoint
-python3 -u train_real_t4.py --track A --model iks --shuffle-panini-types --steps 1000 --batch-size 32
-python3 -u train_real_t4.py --track B --model iks --steps 1600 --batch-size 24 --save-checkpoint
-python3 -u train_real_t4.py --track C --model iks --steps 900 --batch-size 24 --save-checkpoint
+# 3. v2.2 epistemic cross-factor readout ablation (opt-in flag; KILL verdict — see runs/v2_2_ablation/summary.md)
+python3 -u scripts/train_real_t4.py --track C --model iks --use-v22-cross-factor \
+  --steps 900 --batch-size 24 --lr 4e-4 --seed 42 --results-tsv "" \
+  --metrics-json runs/v2_2_ablation/metrics.json
 
-# 3. Live inference demo (outputs p_lock status and [Support, Refute, Unknown, Conflict] probs)
-python3 -u predict_demo.py --ckpt-dir checkpoints
+# 4. Live inference demo (outputs p_lock status and [Support, Refute, Unknown, Conflict] probs)
+python3 -u src/iks_v2/predict_demo.py --ckpt-dir v2/checkpoints
 ```
 
 ### Run `v1` Baseline Archive
@@ -189,26 +193,27 @@ python3 train_t4.py --model iks --run-name Full_IKS --skip-sanity
 
 ```text
 .
-├── README.md                      # This publication-ready overview (v1 -> v2.1)
+├── README.md                      # Publication-ready overview (v1 -> v2.1 -> v2.2 ablation)
 ├── REPORT.md                      # v1 T4 verification & 7-way ablation report
 ├── results.tsv                    # v1 raw benchmark logs (9 configs)
-├── model_iks.py                   # v1 IKSTransformer & DenseBaseline
-├── bench_data.py                  # v1 deterministic T=256 Track A/B/C generators
-├── train_t4.py                    # v1 T4 sanity suite & benchmark runner
-└── v2/
-    ├── REPORT_V2.md               # v2 & v2.1 T4 synthetic benchmark report, Jacobian isolation & 640-step controls
-    ├── REPORT_REAL.md             # v2.1 real-world HuggingFace validation report (COGS, BIPIA-mini, VitaminC->Climate-FEVER)
-    ├── README_V2.md               # v2/v2.1 harness quickstart & protocol reference
-    ├── IKS_V2_RESEARCH_SPEC.md    # Pre-registered v2 design specification & falsification criteria
-    ├── iks_v2_modules.py          # DSOLAttention, VyaptiGateDSOL, PolicyLockGate, SankhyaManasSSD, ReadoutSwitch
-    ├── model_iks_v2.py            # IKSTransformerV2 (~17.75-18.44M), DenseBaselineV2 (with/without metadata), param matching
-    ├── bench_data_v2.py           # v2 synthetic Track A/B/C generators (StruQ injection training + attack_heldout split)
-    ├── real_benchmarks.py         # PaniniRealTokenizer (+ --shuffle-panini-types) & real HF loaders (COGS, BIPIA-mini, VitaminC/Climate-FEVER)
-    ├── train_t4_v2.py             # 8-check CUDA FP16 sanity suite, multi-seed synthetic runner & per-condition Track B eval
-    ├── train_real_t4.py           # Real-world T4 FP16 AMP trainer, Hutchinson Jacobian check, checkpoint export & HF Hub uploader
-    ├── predict_demo.py            # Standalone live inference demo for saved Track A/B/C checkpoints
-    ├── test_iks_v2_modules.py     # Exact module invariant unit tests
-    ├── results_v2.tsv             # v2 3-seed synthetic benchmark & ablation logs (24 rows)
-    ├── results_v2_1.tsv           # v2.1 unconfounded 3-seed synthetic ablations & 640-step control logs (18 rows)
-    └── results_real.tsv           # v2.1 real-world public HuggingFace benchmark logs (11 rows)
+├── model_iks.py / bench_data.py / train_t4.py  # v1 archive
+├── src/iks_v2/                    # Canonical v2 / v2.2 library modules
+│   ├── iks_v2_modules.py          # DSOLAttention, VyaptiGateDSOL, PolicyLockGate, ManasSSD, ReadoutSwitch
+│   ├── model_iks_v2.py            # IKSTransformerV2, DenseBaselineV2, gated V22EpistemicCrossFactorReadout
+│   ├── bench_data_v2.py           # Synthetic Track A/B/C generators
+│   ├── real_benchmarks.py         # PaniniRealTokenizer (+ --shuffle-panini-types) & HF Track A/B/C loaders
+│   └── predict_demo.py            # Standalone live inference demo for saved checkpoints
+├── scripts/                       # Training, verification & ablation entrypoints
+│   ├── train_t4_v2.py             # Synthetic v2/v2.1 benchmark & ablation runner
+│   ├── train_real_t4.py           # Real-world T4 FP16 AMP trainer, Jacobian check & v2.2 ablation CLI
+│   ├── verify_v22_gates.py        # Fail-fast pre-training gates (checkpoints, Track B Jacobian/ASR, Track A shuffle)
+│   └── test_iks_v2_modules.py     # Exact module invariant unit tests
+├── reports/README.md              # Index linking REPORT.md, v2/REPORT_V2.md, v2/REPORT_REAL.md & v2.2 summary
+├── runs/v2_2_ablation/            # Lightweight v2.2 ablation logs (gates.json, metrics.json, summary.md)
+├── paper/                         # Manuscript staging folder (README.md, main.tex — verified metrics only)
+└── v2/                            # Canonical v2.1 reports, TSV logs, checkpoint metadata & thin compatibility shims
+    ├── REPORT_V2.md / REPORT_REAL.md / README_V2.md / IKS_V2_RESEARCH_SPEC.md
+    ├── results_v2.tsv / results_v2_1.tsv / results_real.tsv
+    ├── checkpoints/               # Local v2.1 checkpoint manifests & tokenizers (weights mirrored on HF Hub)
+    └── *.py                       # Thin compatibility shims forwarding to src/iks_v2/ and scripts/
 ```

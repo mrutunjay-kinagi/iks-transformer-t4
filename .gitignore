@@ -10,3 +10,4 @@ __pycache__/
 runs/**/*.pt
 runs/**/*.pth
 runs/**/*.ckpt
+runs/**/checkpoints/

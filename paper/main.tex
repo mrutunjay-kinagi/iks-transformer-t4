@@ -22,7 +22,7 @@ Standard dense autoregressive Transformers conflate lexical content, syntactic o
   \item \textbf{Real-World Track C (\texttt{VitaminC+FEVER} $\to$ zero-shot \texttt{Climate-FEVER}):} $29.20\%$ ID accuracy ($0.0349$ ECE) vs.\ $41.30\%$ / $43.50\%$ dense; under zero-shot shift to \texttt{Climate-FEVER}, Sy\={a}dv\={a}da cuts ECE by $-57.5\%$ ($0.0610$ vs.\ $0.1437$ for \texttt{DensePlusMetadata}) and achieves $30.52\%$ \texttt{DISPUTED} recall (vs.\ $1.30\%$ for \texttt{DenseBaseline}).
 \end{itemize}
 
-\section{v2.2 Epistemic Cross-Factor Readout Ablation}
-% Populated only from verified runs/v2_2_ablation/metrics.json upon completion.
+\section{v2.2 Epistemic Cross-Factor Readout Ablation (Kill Verdict)}
+We evaluated a post-\texttt{final\_norm} bidirectional Claim$\leftrightarrow$Evidence cross-factor readout (\texttt{use\_v22\_cross\_factor=True}, $+993\text{K}$ parameters, $19.435\text{M}$ total) on Track~C (\texttt{VitaminC+FEVER} $\to$ zero-shot \texttt{Climate-FEVER}, 900 steps, T4 FP16 AMP). All security invariants held identically (Track~B locked Jacobian $= 0.000\times 10^0$, $0.00\%$ ASR), and zero-shot \texttt{Climate-FEVER} ECE stayed tightly calibrated ($0.0140$ vs.\ $0.0104$ matched v2.1 baseline, $4.19$\,GB VRAM, $345.8$\,ms/step). However, in-domain Track~C accuracy reached only $29.00\%$ ($+1.05$\,pp over matched v2.1's $27.95\%$, $-0.20$\,pp vs.\ published v2.1's $29.20\%$; warm-starting from \texttt{iks\_v2\_trackC.pt} reached $30.45\%$ ID at the cost of $0.0836$ OOD ECE). Under our pre-registered keep/kill rule, v2.2 is \textbf{not promoted} over v2.1; \texttt{use\_v22\_cross\_factor} remains default \texttt{False}.
 
 \end{document}

@@ -1,0 +1,113 @@
+[
+  {
+    "run_name": "v2_1_baseline",
+    "track": "C",
+    "dataset": "VitaminC+FEVER->ClimateFEVER",
+    "use_v22_cross_factor": false,
+    "init_from_ckpt": null,
+    "seed": 42,
+    "steps": 900,
+    "batch_size": 24,
+    "lr": 0.0004,
+    "params_m": 18.4419,
+    "peak_vram_mb": 4371.7,
+    "peak_vram_gb": 4.2692,
+    "step_ms": 300.97,
+    "wall_s": 310.05,
+    "final_loss": 1.7413,
+    "metrics": {
+      "val_acc": 0.297,
+      "val_ece": 0.026484659478068377,
+      "primary_acc": 0.2795,
+      "state4_ece": 0.04598832811415199,
+      "state4_brier": 0.7503964798261585,
+      "test_recalls": [
+        0.0,
+        0.008,
+        0.722,
+        0.388
+      ],
+      "cf_acc": 0.3087947882736156,
+      "cf_ece": 0.010421938674846016,
+      "cf_brier": 0.7385200526942125,
+      "cf_disp_acc": 0.012987012987012988,
+      "cf_disp_conflict_p": 0.2063205987215042,
+      "cf_disp_uncert_p": 0.5045701265335083
+    },
+    "cli": "scripts/train_real_t4.py --track C --model iks --run-name v2_1_baseline --steps 900 --batch-size 24 --lr 4e-4 --seed 42 --results-tsv  --metrics-json runs/v2_2_ablation/metrics.json"
+  },
+  {
+    "run_name": "v2_2_cross_factor",
+    "track": "C",
+    "dataset": "VitaminC+FEVER->ClimateFEVER",
+    "use_v22_cross_factor": true,
+    "init_from_ckpt": null,
+    "seed": 42,
+    "steps": 900,
+    "batch_size": 24,
+    "lr": 0.0004,
+    "params_m": 19.435,
+    "peak_vram_mb": 4291.77,
+    "peak_vram_gb": 4.1912,
+    "step_ms": 345.75,
+    "wall_s": 353.67,
+    "final_loss": 1.6978,
+    "metrics": {
+      "val_acc": 0.3095,
+      "val_ece": 0.012072587668895744,
+      "primary_acc": 0.29,
+      "state4_ece": 0.039564276129007314,
+      "state4_brier": 0.739711167928037,
+      "test_recalls": [
+        0.0,
+        0.002,
+        0.862,
+        0.296
+      ],
+      "cf_acc": 0.30814332247557,
+      "cf_ece": 0.01397882979545224,
+      "cf_brier": 0.7353659037239583,
+      "cf_disp_acc": 0.006493506493506494,
+      "cf_disp_conflict_p": 0.20802906155586243,
+      "cf_disp_uncert_p": 0.5039247870445251
+    },
+    "cli": "scripts/train_real_t4.py --track C --model iks --use-v22-cross-factor --run-name v2_2_cross_factor --steps 900 --batch-size 24 --lr 4e-4 --seed 42 --results-tsv  --save-checkpoint --ckpt-dir runs/v2_2_ablation/checkpoints --metrics-json runs/v2_2_ablation/metrics.json"
+  },
+  {
+    "run_name": "v2_2_warm_start",
+    "track": "C",
+    "dataset": "VitaminC+FEVER->ClimateFEVER",
+    "use_v22_cross_factor": true,
+    "init_from_ckpt": "v2/checkpoints/iks_v2_trackC.pt",
+    "seed": 42,
+    "steps": 450,
+    "batch_size": 24,
+    "lr": 0.0002,
+    "params_m": 19.435,
+    "peak_vram_mb": 4291.77,
+    "peak_vram_gb": 4.1912,
+    "step_ms": 343.07,
+    "wall_s": 205.54,
+    "final_loss": 1.7051,
+    "metrics": {
+      "val_acc": 0.324,
+      "val_ece": 0.031356580093503006,
+      "primary_acc": 0.3045,
+      "state4_ece": 0.0435259578973055,
+      "state4_brier": 0.7354630530217334,
+      "test_recalls": [
+        0.004,
+        0.0,
+        0.724,
+        0.49
+      ],
+      "cf_acc": 0.1993485342019544,
+      "cf_ece": 0.0835979353527293,
+      "cf_brier": 0.7504030374767973,
+      "cf_disp_acc": 0.5584415584415584,
+      "cf_disp_conflict_p": 0.2516234815120697,
+      "cf_disp_uncert_p": 0.5023847818374634
+    },
+    "cli": "scripts/train_real_t4.py --track C --model iks --use-v22-cross-factor --init-from-ckpt v2/checkpoints/iks_v2_trackC.pt --run-name v2_2_warm_start --steps 450 --batch-size 24 --lr 2e-4 --seed 42 --results-tsv  --metrics-json runs/v2_2_ablation/metrics.json"
+  }
+]
