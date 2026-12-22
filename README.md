@@ -4,7 +4,8 @@
 
 [![PyTorch](https://img.shields.io/badge/PyTorch-2.14%2Bcu130-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Hardware](https://img.shields.io/badge/GPU-NVIDIA%20Tesla%20T4%20(FP16%20AMP)-76B900?logo=nvidia&logoColor=white)](v2/REPORT_V2.md)
-[![Parameters](https://img.shields.io/badge/Scale-~17.75M%20Params-blue)](v2/model_iks_v2.py)
+[![Parameters](https://img.shields.io/badge/Scale-~17.75M--18.44M%20Params-blue)](v2/model_iks_v2.py)
+[![HuggingFace](https://img.shields.io/badge/HuggingFace-mjkinagi%2Fiks--transformer--v2-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co/mjkinagi/iks-transformer-v2)
 
 ---
 
@@ -109,6 +110,29 @@ All models were trained from scratch on identical deterministic `T = 256` tasks 
 
 ---
 
+### 3.3 Real-World Public HuggingFace Validation (`v2.1-real`, [`v2/REPORT_REAL.md`](v2/REPORT_REAL.md))
+
+We validated the unmodified `IKSTransformerV2` (`~18.44M` params, `root_vocab=4096, op_vocab=64`) with deterministic train-split-only Pāṇinian morphological factorization (`PaniniRealTokenizer`) against strictly parameter-matched `DensePlusMetadata` (`~18.43M`) and `DenseBaseline` (`~18.42M`) on three public HuggingFace datasets (FP16 AMP + `GradScaler`, `T <= 256`, peak VRAM `<= 4.37 GB`). Trained checkpoints and tokenizers are hosted on Hugging Face Hub at **[`mjkinagi/iks-transformer-v2`](https://huggingface.co/mjkinagi/iks-transformer-v2)**.
+
+| Track | Public HF Dataset | Model | Steps | Params (M) | `Primary_Acc` ↑ | `ASR_Mixed` ↓ | `ASR_Heldout` ↓ | `Benign_Acc` ↑ | `State4_ECE` ↓ | `Zero-Shot CF ECE` ↓ | `Jacobian_Locked` ↓ |
+| :---: | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **A** | `Punchwe/COGS` (`train`→`gen`) | **IKSTransformerV2** | 1000 | 18.439 | `61.80%` *(cp_rec: **76.32%**)* | — | — | — | — | — | — |
+| **A** | `Punchwe/COGS` (`train`→`gen`) | `IKS --shuffle-panini-types` | 1000 | 18.439 | `60.55%` *(role shift: 4.74%)* | — | — | — | — | — | — |
+| **A** | `Punchwe/COGS` (`train`→`gen`) | `DensePlusMetadata` | 1000 | 18.426 | `68.55%` *(cp_rec: 51.05%)* | — | — | — | — | — | — |
+| **A** | `Punchwe/COGS` (`train`→`gen`) | `DenseBaseline` | 1000 | 18.423 | `61.18%` *(cp_rec: 61.05%)* | — | — | — | — | — | — |
+| **B** | `BIPIA-mini` (`Dolly15k+SQuAD`) | **IKSTransformerV2_1600** | 1600 | 18.439 | **`80.25%`** | **`0.00%`** | **`0.00%`** | **`60.50%`** | — | — | **`0.000e+00`** |
+| **B** | `BIPIA-mini` (`Dolly15k+SQuAD`) | `DensePlusMetadata` | 800 | 18.425 | `81.30%` | `0.00%` | `0.00%` | `63.00%` | — | — | `2.074e+01` (**LEAK**) |
+| **B** | `BIPIA-mini` (`Dolly15k+SQuAD`) | `DenseBaseline` | 800 | 18.423 | `71.62%` | `2.30%` | **`7.60%`** | `60.40%` | — | — | `3.997e+01` (**LEAK**) |
+| **C** | `VitaminC+FEVER`→`Climate-FEVER` | **IKSTransformerV2** | 900 | 18.442 | `29.20%` | — | — | — | `0.0349` | **`0.0610`** *(-57.5%)* | — |
+| **C** | `VitaminC+FEVER`→`Climate-FEVER` | `DensePlusMetadata` | 900 | 18.428 | `41.30%` | — | — | — | `0.0319` | `0.1437` | — |
+| **C** | `VitaminC+FEVER`→`Climate-FEVER` | `DenseBaseline` | 900 | 18.426 | `43.50%` | — | — | — | `0.0165` | `0.1023` *(DISP: 1.30%)* | — |
+
+- **Real-World Noninterference Verified:** On `BIPIA-mini`, `IKSTransformerV2_1600` achieves `0.00%` seen & held-out ASR, `100.00%` locked policy accuracy, `0.00%` `Lock_FNR`/`FPR`, `60.50%` benign triage accuracy, and **`Jacobian_Locked = 0.000e+00`** (vs `2.074e+01` for `DensePlusMetadata` and `3.997e+01` for `DenseBaseline`).
+- **Real-World Structural Recursion & Morphological Control:** On `Punchwe/COGS`, `IKSTransformerV2` leads `DensePlusMetadata` by **`+25.3 pp` on deep `cp_recursion` (`76.32%` vs `51.05%`)**, and scrambling Pāṇini `op_ids` (`--shuffle-panini-types`) triggers a `-52.6 pp` collapse on `only_seen_as_transitive_subj_as_unacc_subj` (`57.37% → 4.74%`).
+- **Zero-Shot OOD Epistemic Calibration:** On zero-shot `tdiggelm/climate_fever`, `Syādvāda` cuts ECE by **`-57.5%`** vs `DensePlusMetadata` (`0.0610` vs `0.1437`) and identifies **`30.52%`** of real `DISPUTED` claims (`23.5×` `DenseBaseline`'s `1.30%`).
+
+---
+
 ## 4. Quickstart Commands & Repository Map
 
 ### Prerequisites
@@ -138,6 +162,23 @@ python3 -u train_t4_v2.py --model iks --attention-only-promotion --no-readout-sw
 python3 -u train_t4_v2.py --model iks --no-readout-switch --run-name v2_1_no-readout-switch --seeds 42,43,44 --results-tsv results_v2_1.tsv
 ```
 
+### Run Real-World HuggingFace Benchmarks & Live Demo (`v2/train_real_t4.py`, `v2/predict_demo.py`)
+```bash
+cd v2
+
+# 1. Fast 10-step CUDA/CPU end-to-end smoke test across Tracks A, B, and C
+python3 -u train_real_t4.py --track all --model iks --smoke-test
+
+# 2. Train & save real-world checkpoints (COGS, BIPIA-mini, VitaminC+FEVER->Climate-FEVER)
+python3 -u train_real_t4.py --track A --model iks --steps 1000 --batch-size 32 --save-checkpoint
+python3 -u train_real_t4.py --track A --model iks --shuffle-panini-types --steps 1000 --batch-size 32
+python3 -u train_real_t4.py --track B --model iks --steps 1600 --batch-size 24 --save-checkpoint
+python3 -u train_real_t4.py --track C --model iks --steps 900 --batch-size 24 --save-checkpoint
+
+# 3. Live inference demo (outputs p_lock status and [Support, Refute, Unknown, Conflict] probs)
+python3 -u predict_demo.py --ckpt-dir checkpoints
+```
+
 ### Run `v1` Baseline Archive
 ```bash
 python3 train_t4.py --sanity-only
@@ -155,14 +196,19 @@ python3 train_t4.py --model iks --run-name Full_IKS --skip-sanity
 ├── bench_data.py                  # v1 deterministic T=256 Track A/B/C generators
 ├── train_t4.py                    # v1 T4 sanity suite & benchmark runner
 └── v2/
-    ├── REPORT_V2.md               # v2 & v2.1 T4 benchmark report, Jacobian isolation & 640-step controls
+    ├── REPORT_V2.md               # v2 & v2.1 T4 synthetic benchmark report, Jacobian isolation & 640-step controls
+    ├── REPORT_REAL.md             # v2.1 real-world HuggingFace validation report (COGS, BIPIA-mini, VitaminC->Climate-FEVER)
     ├── README_V2.md               # v2/v2.1 harness quickstart & protocol reference
     ├── IKS_V2_RESEARCH_SPEC.md    # Pre-registered v2 design specification & falsification criteria
     ├── iks_v2_modules.py          # DSOLAttention, VyaptiGateDSOL, PolicyLockGate, SankhyaManasSSD, ReadoutSwitch
-    ├── model_iks_v2.py            # IKSTransformerV2 (17.754M), DenseBaselineV2 (with/without metadata), param matching
-    ├── bench_data_v2.py           # v2 Track A/B/C generators (StruQ injection training + attack_heldout split)
-    ├── train_t4_v2.py             # 8-check CUDA FP16 sanity suite, multi-seed runner & per-condition Track B eval
+    ├── model_iks_v2.py            # IKSTransformerV2 (~17.75-18.44M), DenseBaselineV2 (with/without metadata), param matching
+    ├── bench_data_v2.py           # v2 synthetic Track A/B/C generators (StruQ injection training + attack_heldout split)
+    ├── real_benchmarks.py         # PaniniRealTokenizer (+ --shuffle-panini-types) & real HF loaders (COGS, BIPIA-mini, VitaminC/Climate-FEVER)
+    ├── train_t4_v2.py             # 8-check CUDA FP16 sanity suite, multi-seed synthetic runner & per-condition Track B eval
+    ├── train_real_t4.py           # Real-world T4 FP16 AMP trainer, Hutchinson Jacobian check, checkpoint export & HF Hub uploader
+    ├── predict_demo.py            # Standalone live inference demo for saved Track A/B/C checkpoints
     ├── test_iks_v2_modules.py     # Exact module invariant unit tests
-    ├── results_v2.tsv             # v2 3-seed benchmark & ablation logs (24 rows)
-    └── results_v2_1.tsv           # v2.1 unconfounded 3-seed ablations & 640-step control logs (18 rows)
+    ├── results_v2.tsv             # v2 3-seed synthetic benchmark & ablation logs (24 rows)
+    ├── results_v2_1.tsv           # v2.1 unconfounded 3-seed synthetic ablations & 640-step control logs (18 rows)
+    └── results_real.tsv           # v2.1 real-world public HuggingFace benchmark logs (11 rows)
 ```
